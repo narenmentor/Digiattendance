@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Class Attendance</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--tx:#1d2320;--mu:#6b746f;--ac:#1f7a5a;--acs:#e1f2ea;--bad:#b3392f;--bads:#f8e3e0;--bd:#dedbd2;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#151a18;--card:#1e2623;--tx:#eceee9;--mu:#98a39d;--ac:#4cc19a;--acs:#1c3a2f;--bad:#ef8a80;--bads:#3b2220;--bd:#34403b}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#151a18;--card:#1e2623;--tx:#eceee9;--mu:#98a39d;--ac:#4cc19a;--acs:#1c3a2f;--bad:#ef8a80;--bads:#3b2220;--bd:#34403b}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:640px;margin:0 auto;padding:16px}
+h1{font-size:22px;margin:8px 0 2px}.sub{color:var(--mu);margin:0 0 14px;font-size:14px}
+.tabs{display:flex;gap:6px;margin-bottom:14px}
+.tabs button{flex:1;padding:10px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;font:inherit;cursor:pointer}
+.tabs button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+input,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+textarea{min-height:200px}
+.btn{padding:10px 14px;border:0;border-radius:10px;background:var(--ac);color:#fff;font:inherit;cursor:pointer}
+.btn.alt{background:var(--acs);color:var(--ac)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.stu{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;margin-bottom:6px;cursor:pointer;text-align:left}
+.stu .no{color:var(--mu);width:28px}.stu .nm{flex:1}
+.pill{padding:3px 10px;border-radius:99px;font-size:13px;background:var(--acs);color:var(--ac)}
+.stu.abs .pill{background:var(--bads);color:var(--bad)}
+.big{font-size:40px;font-weight:700;margin:4px 0}
+.mu{color:var(--mu);font-size:14px}.bad{color:var(--bad)}
+.chip{display:inline-block;margin:3px 4px 0 0;padding:3px 9px;border-radius:8px;background:var(--bads);color:var(--bad);font-size:13px}
+.hide{display:none}
+</style></head><body><main>
+<h1>📋 Class Attendance</h1>
+<p class="sub" id="sub">Loading…</p>
+<div class="tabs" id="tabs"></div>
+
+<section id="mark" class="hide">
+  <div class="card row"><input type="date" id="date" style="width:auto;flex:1">
+    <button class="btn alt" id="allp">All present</button></div>
+  <div id="list"></div>
+  <div class="card row"><span id="count" class="mu" style="flex:1"></span><button class="btn" id="save">Save attendance</button></div>
+  <p class="mu" id="msg"></p>
+</section>
+
+<section id="parent" class="hide">
+  <div class="card"><b>Parents: check your child's attendance</b>
+    <p class="mu">Enter your child's roll number.</p>
+    <div class="row"><input id="roll" type="number" inputmode="numeric" placeholder="Roll no. e.g. 12" style="flex:1"><button class="btn" id="go">Check</button></div></div>
+  <div id="res"></div>
+</section>
+
+<section id="setup" class="hide">
+  <div class="card"><b>Student list</b>
+    <p class="mu">One name per line (up to 40). Roll numbers follow the order: line 1 = roll 1. Add new students at the end to keep roll numbers stable.</p>
+    <textarea id="names" placeholder="Aarav&#10;Divya&#10;…"></textarea>
+    <div class="row" style="margin-top:10px"><button class="btn" id="saveR">Save list</button><span class="mu" id="rmsg"></span></div></div>
+</section>
+</main>
+<script>
+let db=null,isOwner=false,students=[],att={},cur={},tab='parent',ready=false;
+const $=id=>document.getElementById(id);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const fmt=d=>{try{return new Date(d+'T00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',weekday:'short'})}catch(e){return d}};
+
+function showTab(t){tab=t;['mark','parent','setup'].forEach(x=>$(x).classList.toggle('hide',x!==t));
+  [...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===t));
+  if(t==='mark')loadDay();}
+function buildTabs(){const t=$('tabs');t.textContent='';
+  const items=isOwner?[['mark','Mark'],['parent','Parent view'],['setup','Students']]:[['parent','Check attendance']];
+  items.forEach(([k,l])=>{const b=document.createElement('button');b.dataset.t=k;b.textContent=l;b.onclick=()=>showTab(k);t.appendChild(b)});
+  showTab(isOwner?'mark':'parent');}
+
+function loadDay(){const d=$('date').value||today();$('date').value=d;
+  cur={};const rec=att[d];students.forEach((s,i)=>{cur[i+1]=rec?rec.includes(i+1):true});renderList();}
+function renderList(){const L=$('list');L.textContent='';
+  if(!students.length){L.innerHTML='<div class="card mu">Add your students first in the “Students” tab.</div>';$('count').textContent='';return}
+  students.forEach((n,i)=>{const r=i+1,b=document.createElement('button');b.className='stu'+(cur[r]?'':' abs');
+    const a=document.createElement('span');a.className='no';a.textContent=r;
+    const m=document.createElement('span');m.className='nm';m.textContent=n;
+    const p=document.createElement('span');p.className='pill';p.textContent=cur[r]?'Present':'Absent';
+    b.append(a,m,p);b.onclick=()=>{cur[r]=!cur[r];renderList()};L.appendChild(b)});
+  const pc=Object.values(cur).filter(Boolean).length;$('count').textContent=pc+' present · '+(students.length-pc)+' absent';}
+
+$('allp').onclick=()=>{students.forEach((_,i)=>cur[i+1]=true);renderList()};
+$('date').onchange=loadDay;
+$('save').onclick=async()=>{const d=$('date').value;if(!d||!db)return;
+  const p=students.map((_,i)=>i+1).filter(r=>cur[r]);
+  try{await db.doc('att/'+d).set({p,n:students.length});$('msg').textContent='✅ Saved for '+fmt(d);}
+  catch(e){$('msg').textContent='Could not save: '+(e.message||e.code)}};
+$('saveR').onclick=async()=>{if(!db)return;
+  const names=$('names').value.split('\n').map(s=>s.trim()).filter(Boolean).slice(0,40);
+  try{await db.doc('class/roster').set({names});$('rmsg').textContent='✅ Saved '+names.length+' students'}
+  catch(e){$('rmsg').textContent='Could not save: '+(e.message||e.code)}};
+
+function check(){const r=parseInt($('roll').value,10),R=$('res');R.textContent='';
+  const c=document.createElement('div');c.className='card';R.appendChild(c);
+  if(!r||r<1||r>students.length){c.textContent=students.length?'Roll number not found.':'Attendance has not been set up yet.';c.className='card mu';return}
+  const days=Object.keys(att).sort(),name=students[r-1];
+  const rec=days.filter(d=>att[d].n==null||r<=att[d].n);
+  const pres=rec.filter(d=>att[d].p.includes(r)),abs=rec.filter(d=>!att[d].p.includes(r));
+  const pct=rec.length?Math.round(pres.length/rec.length*100):null;
+  const t=today(),ts=att[t]?(att[t].p.includes(r)?'✅ Present today':'❌ Absent today'):'Today’s attendance not marked yet';
+  const h=document.createElement('div');h.innerHTML='<div class="mu">Roll '+r+'</div><b style="font-size:20px" id="nm"></b><div class="big" id="pc"></div><div class="mu" id="ds"></div><p id="td"></p><div class="mu">Days absent</div><div id="ab"></div>';
+  c.appendChild(h);h.querySelector('#nm').textContent=name;
+  h.querySelector('#pc').textContent=pct==null?'—':pct+'%';
+  h.querySelector('#pc').className='big'+(pct!=null&&pct<75?' bad':'');
+  h.querySelector('#ds').textContent=pres.length+' of '+rec.length+' classes attended'+(pct!=null&&pct<75?' · below 75%':'');
+  h.querySelector('#td').textContent=ts;
+  const ab=h.querySelector('#ab');if(!abs.length)ab.textContent='None 🎉';
+  abs.reverse().forEach(d=>{const s=document.createElement('span');s.className='chip';s.textContent=fmt(d);ab.appendChild(s)});}
+$('go').onclick=check;$('roll').onkeydown=e=>{if(e.key==='Enter')check()};
+
+function onData(){students=students;$('sub').textContent=students.length?students.length+' students · '+Object.keys(att).length+' classes recorded':'Not set up yet';
+  if(!ready){ready=true;buildTabs()}else{if(tab==='mark'&&!Object.keys(cur).length)loadDay();if($('res').firstChild)check()}}
+(async()=>{
+  let user=null;try{user=await claude.use('user')}catch(e){}
+  try{isOwner=user?((await user.isOwner())||(await user.canEdit())):false}catch(e){}
+  try{db=await claude.use('db')}catch(e){}
+  const timer=setTimeout(()=>{if(!ready){$('sub').textContent='Could not load data. Please reopen the link.';ready=true;buildTabs()}},10000);
+  if(!db){clearTimeout(timer);$('sub').textContent='Please sign in to view attendance.';ready=true;buildTabs();return}
+  db.doc('class/roster').onSnapshot(s=>{clearTimeout(timer);const d=s.exists?s.data():null;students=(d&&d.names)||[];
+    if(isOwner&&document.activeElement!==$('names'))$('names').value=students.join('\n');
+    if(tab==='mark')loadDay();onData()},e=>{});
+  db.collection('att').onSnapshot(q=>{att={};q.docs.forEach(d=>{const v=d.data();if(v&&Array.isArray(v.p))att[d.id]=v});
+    if(tab==='mark'&&!isOwner)return;onData();if(tab==='mark'&&!Object.keys(cur).length)loadDay()},e=>{});
+})();
+</script></body></html>
